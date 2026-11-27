@@ -404,11 +404,11 @@ class RouterProbe {
         }
 
         trace.append("Mencoba login JSON/form sederhana…\n")
-        val json = tpLinkJsonLogin(origin, pass)
+        val json = tpLinkJsonLogin(origin, user, pass)
         trace.append("JSON base64: ${json.message}\n")
         if (json.ok) return json
 
-        val form = tpLinkFormLogin(origin, pass)
+        val form = tpLinkFormLogin(origin, user, pass)
         trace.append("Form base64: ${form.message}\n")
         if (form.ok) return form
 
@@ -869,15 +869,21 @@ class RouterProbe {
         return LoginResult(ok, message, finalUrl, stok, "form")
     }
 
-    private fun tpLinkJsonLogin(origin: String, pass: String): LoginResult {
+    private fun tpLinkJsonLogin(origin: String, user: String, pass: String): LoginResult {
         val url = "$origin/cgi-bin/luci/;stok=/login?form=login"
         val encoded = Base64.encodeToString(pass.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val loginUser = user.ifBlank { "admin" }
 
         for (candidate in listOf(encoded, pass)) {
             try {
                 val payload = JSONObject()
                     .put("method", "do")
-                    .put("login", JSONObject().put("password", candidate))
+                    .put(
+                        "login",
+                        JSONObject()
+                            .put("username", loginUser)
+                            .put("password", candidate)
+                    )
 
                 val request = Request.Builder()
                     .url(url)
@@ -919,20 +925,25 @@ class RouterProbe {
         return LoginResult(false, "Login TP-Link (JSON) gagal.", origin)
     }
 
-    private fun tpLinkFormLogin(origin: String, pass: String): LoginResult {
+    private fun tpLinkFormLogin(origin: String, user: String, pass: String): LoginResult {
         val url = "$origin/cgi-bin/luci/;stok=/login?form=login"
         val encoded = Base64.encodeToString(pass.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        val loginUser = user.ifBlank { "admin" }
 
-        for (candidate in listOf(encoded, pass)) {
+        // Firmware Archer lama menerima password polos + username, baik di body
+        // maupun sebagai query string (lihat skrip komunitas Archer C6).
+        val candidates = listOf(encoded, pass)
+        for (candidate in candidates) {
             try {
                 val body = FormBody.Builder()
                     .add("operation", "login")
+                    .add("username", loginUser)
                     .add("password", candidate)
                     .build()
 
                 val request = Request.Builder()
                     .url(url)
-                    .header("Referer", "$origin/")
+                    .header("Referer", "$origin/webpages/login.html")
                     .post(body)
                     .build()
 
@@ -956,6 +967,48 @@ class RouterProbe {
                             response.request.url.toString(),
                             stok.ifBlank { json?.optString("stok", "") ?: "" },
                             "tplink-form"
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        // Variasi query string: POST tanpa body, parameter di URL.
+        for (candidate in candidates) {
+            try {
+                val httpUrl = url.toHttpUrlOrNull()?.newBuilder()
+                    ?.addQueryParameter("operation", "login")
+                    ?.addQueryParameter("username", loginUser)
+                    ?.addQueryParameter("password", candidate)
+                    ?.build() ?: continue
+
+                val request = Request.Builder()
+                    .url(httpUrl)
+                    .header("Referer", "$origin/webpages/login.html")
+                    .post(ByteArray(0).toRequestBody(null))
+                    .build()
+
+                client.newCall(request).execute().use { response ->
+                    val text = response.body?.string() ?: ""
+                    val stok = extractStok(text)
+                    val json = try {
+                        JSONObject(text.trim())
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val success = stok.isNotBlank() || (json != null && (
+                        json.optBoolean("success", false) ||
+                            (json.has("error_code") && json.optInt("error_code", -1) == 0)
+                        ))
+
+                    if (success) {
+                        return LoginResult(
+                            true,
+                            "Sesi TP-Link terbuka.",
+                            response.request.url.toString(),
+                            stok.ifBlank { json?.optString("stok", "") ?: "" },
+                            "tplink-query"
                         )
                     }
                 }
