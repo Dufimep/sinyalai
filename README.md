@@ -8,7 +8,9 @@ gateway dan router, membaca kondisi jaringan, lalu menjawab pertanyaan lewat AI.
 
 Mulai versi **1.1.0**, SinyalAI punya **Terminal router**: ketik perintah untuk
 mengubah channel, DNS, password Wi-Fi, atau restart router. Setiap aksi tulis
-meminta konfirmasi dan menyimpan backup lebih dulu.
+meminta konfirmasi dan menyimpan backup lebih dulu. Versi **1.1.1** memperbaiki
+login TP-Link Archer yang halamannya tidak punya form HTML (login LuCI/RSA),
+lengkap dengan jejak diagnosa lewat perintah `debug`.
 
 ---
 
@@ -18,12 +20,12 @@ APK dibuat otomatis oleh GitHub Actions:
 
 **https://github.com/Dufimep/sinyalai/releases/latest**
 
-Nama file: `SinyalAI-1.1.0.apk` (debug-signed, siap sideload).
+Nama file: `SinyalAI-1.1.1.apk` (debug-signed, siap sideload).
 
 ### Pasang dari HP
 
 1. Buka link release di browser HP.
-2. Unduh `SinyalAI-1.1.0.apk`.
+2. Unduh `SinyalAI-1.1.1.apk`.
 3. Buka file → izinkan **Install unknown apps** untuk browser.
 4. Install.
 
@@ -73,6 +75,7 @@ Buka dari kartu AI di dashboard atau ikon terminal di halaman Agent.
 | `devices` | Daftar perangkat dari router |
 | `speedtest` | Ukur unduh, unggah, ping |
 | `login <password>` | Simpan login router (terenkripsi) |
+| `debug` | Diagnosa router + jejak login terakhir |
 | `set channel <n>` | Ubah channel 2.4 GHz (1-13) atau 5 GHz (36-165) |
 | `set dns <utama> [kedua]` | Ubah DNS router |
 | `set password <baru>` | Ganti password Wi-Fi (konfirmasi `UBAH`) |
@@ -201,7 +204,7 @@ cd sinyalai
 
 APK ada di `app/build/outputs/apk/debug/app-debug.apk`.
 
-CI: setiap push ke `main` membangun APK dan memperbarui Release `v1.1.0`
+CI: setiap push ke `main` membangun APK dan memperbarui Release `v1.1.1`
 (`.github/workflows/build.yml`).
 
 ---

@@ -44,6 +44,7 @@ class TerminalActivity : Activity() {
     private var busy = false
     private var pending: Pending? = null
     private var pendingScan = false
+    private var lastLoginTrace = ""
 
     private data class Pending(
         val label: String,
@@ -159,6 +160,7 @@ class TerminalActivity : Activity() {
                 val pass = parts.drop(1).joinToString(" ").ifBlank { null }
                 launchTask { doLogin(pass) }
             }
+            "debug", "diagnosa" -> launchTask { doDebug() }
             "set", "ubah" -> doSet(parts)
             "backup", "simpan" -> launchTask { doBackup() }
             "rollback", "kembalikan" -> proposeRollback(parts)
@@ -301,16 +303,19 @@ class TerminalActivity : Activity() {
                 return
             }
             val result = probe.login(url, prefs.routerUser, prefs.routerPassword)
+            lastLoginTrace = result.trace
             if (result.ok) {
                 append(("✔ Sesi tersambung ulang (${result.method.ifBlank { "form" }})." to color(R.color.ok)))
             } else {
                 append(("✖ ${result.message}" to color(R.color.danger)))
+                appendTrace(result.trace)
             }
             return
         }
 
         append(("Menghubungkan ke $url…" to color(R.color.muted)))
         val result = probe.login(url, prefs.routerUser, password)
+        lastLoginTrace = result.trace
         if (result.ok) {
             prefs.saveRouter(
                 url = url,
@@ -325,6 +330,43 @@ class TerminalActivity : Activity() {
             }
         } else {
             append(("✖ ${result.message}" to color(R.color.danger)))
+            appendTrace(result.trace)
+        }
+    }
+
+    private fun appendTrace(trace: String) {
+        if (trace.isBlank()) return
+        append(("Jejak login" to color(R.color.accent)))
+        trace.trim().lines().take(24).forEach { line ->
+            if (line.isNotBlank()) append(("  $line" to color(R.color.muted)))
+        }
+        append(("Ketik `debug` untuk detail lagi, atau `Buka admin` untuk login manual." to color(R.color.muted)))
+    }
+
+    private suspend fun doDebug() {
+        val url = resolveUrl()
+        if (url.isBlank()) {
+            append(("Belum menemukan router. Sambungkan HP ke Wi-Fi rumah lalu coba lagi." to color(R.color.warn)))
+            return
+        }
+
+        val info = withContext(Dispatchers.IO) { probe.probe(url.removePrefix("http://").removePrefix("https://")) }
+        append(("Diagnosa router" to color(R.color.accent)))
+        append(("  URL        : $url" to color(R.color.text)))
+        append(("  Merek      : ${info.brand.ifBlank { "tidak dikenali" }}" to color(R.color.text)))
+        append(("  Model      : ${info.model.ifBlank { "-" }}" to color(R.color.text)))
+        append(("  Judul      : ${info.title.ifBlank { "-" }}" to color(R.color.text)))
+        append(("  Server     : ${info.server.ifBlank { "-" }}" to color(R.color.text)))
+        append(("  Terjangkau : ${if (info.reachable) "ya" else "tidak"}" to color(R.color.text)))
+        append(("  Login      : ${if (prefs.hasSavedLogin) "tersimpan" else "belum"}" to color(R.color.text)))
+
+        if (lastLoginTrace.isBlank()) {
+            append(("Belum ada jejak login. Jalankan `login <password admin>` dulu." to color(R.color.muted)))
+        } else {
+            append(("Jejak login terakhir" to color(R.color.accent)))
+            lastLoginTrace.trim().lines().forEach { line ->
+                if (line.isNotBlank()) append(("  $line" to color(R.color.muted)))
+            }
         }
     }
 
@@ -559,6 +601,7 @@ class TerminalActivity : Activity() {
         append(("  rollback password         kembalikan password Wi-Fi lama" to color(R.color.text)))
         append(("  reboot                    restart router" to color(R.color.text)))
         append(("  ai <pertanyaan>           tanya asisten lokal" to color(R.color.text)))
+        append(("  debug                     diagnosa login & tampilkan jejak" to color(R.color.text)))
         append(("  clear                     bersihkan layar" to color(R.color.text)))
         append(("" to color(R.color.muted)))
         append(("Aksi tulis otomatis saat ini untuk TP-Link Archer. Merek lain mendapat panduan menu." to color(R.color.muted)))

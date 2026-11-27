@@ -47,27 +47,27 @@ jobs:
           ./gradlew :app:assembleDebug --no-daemon --console=plain
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk SinyalAI-1.1.0.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SinyalAI-1.1.1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: SinyalAI-debug
-          path: SinyalAI-1.1.0.apk
+          path: SinyalAI-1.1.1.apk
           retention-days: 30
 
       - name: Publish release (main only)
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: SinyalAI v1.1.0
+          tag_name: v1.1.1
+          name: SinyalAI v1.1.1
           make_latest: true
-          files: SinyalAI-1.1.0.apk
+          files: SinyalAI-1.1.1.apk
           body: |
-            ## SinyalAI 1.1.0 — Dashboard + Terminal router
+            ## SinyalAI 1.1.1 — Perbaikan login TP-Link Archer
 
-            APK debug siap sideload. Unduh `SinyalAI-1.1.0.apk` di bawah.
+            APK debug siap sideload. Unduh `SinyalAI-1.1.1.apk` di bawah.
 
             **Cara pakai:**
             1. Sambungkan HP ke Wi-Fi rumah.
@@ -76,12 +76,15 @@ jobs:
             4. Lihat dashboard: sinyal, channel, perangkat, DNS, dan tes kecepatan.
             5. Buka Terminal untuk aksi router, atau Tanya AI soal Wi-Fi rumah.
 
-            **Baru di 1.1.0:** Terminal lokal untuk mengubah setting router.
+            **Baru di 1.1.1:** Login Archer yang tidak punya form HTML kini
+            dicoba lewat endpoint LuCI/RSA resmi TP-Link (V1_11, RSA klasik,
+            dan signature AES). Jika masih gagal, terminal menampilkan jejak
+            login dan perintah `debug` untuk diagnosa.
 
             Perintah: `help`, `status`, `scan`, `devices`, `speedtest`,
-            `login <password>`, `set channel <n>`, `set dns <utama> [kedua]`,
-            `set password <baru>`, `backup`, `rollback`, `rollback password`,
-            `reboot`, dan `ai <pertanyaan>`.
+            `login <password>`, `debug`, `set channel <n>`,
+            `set dns <utama> [kedua]`, `set password <baru>`, `backup`,
+            `rollback`, `rollback password`, `reboot`, dan `ai <pertanyaan>`.
 
             Setiap aksi tulis minta konfirmasi (`ya`, atau `UBAH` untuk
             password), menyimpan backup lebih dulu, dan menyediakan rollback.

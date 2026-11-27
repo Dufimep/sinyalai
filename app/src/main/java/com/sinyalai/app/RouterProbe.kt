@@ -16,7 +16,15 @@ import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import java.math.BigInteger
+import java.security.KeyFactory
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.spec.RSAPublicKeySpec
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlin.math.max
 import kotlin.math.min
 
@@ -40,7 +48,8 @@ class RouterProbe {
         val message: String,
         val finalUrl: String,
         val stok: String = "",
-        val method: String = ""
+        val method: String = "",
+        val trace: String = ""
     )
 
     data class RouterDevice(
@@ -232,47 +241,447 @@ class RouterProbe {
             if (baseUrl.isBlank()) {
                 return@withContext LoginResult(false, "Alamat router belum diketahui.", baseUrl)
             }
-            val page = fetch(baseUrl)
-                ?: return@withContext LoginResult(false, "Router tidak merespons.", baseUrl)
 
+            val trace = StringBuilder()
+            fun note(line: String) {
+                trace.append(line).append('\n')
+            }
+
+            val page = fetch(baseUrl)
+            if (page == null) {
+                note("Halaman admin tidak bisa dibuka.")
+                val tp = tpLinkLogin(originOf(baseUrl), user, pass, trace)
+                if (tp.ok) return@withContext tp.copy(trace = trace.toString())
+                return@withContext LoginResult(
+                    false,
+                    "Router tidak merespons halaman admin. Coba Buka admin.",
+                    baseUrl,
+                    trace = trace.toString()
+                )
+            }
+
+            note("HTTP ${page.code} · ${page.url} · server=${page.server.ifBlank { "-" }}")
             val doc = Jsoup.parse(page.body, page.url)
+            note("Judul: ${doc.title().ifBlank { "(tanpa judul)" }}")
+
             val form = doc.select("form").firstOrNull {
                 it.selectFirst("input[type=password]") != null
             }
-            val lower = (page.body.take(250_000) + " " + page.server).lowercase()
-            val isTpLink = lower.contains("tp-link") || lower.contains("tplink") ||
-                lower.contains("cgi-bin/luci")
-
-            var lastMessage = "Form login tidak ditemukan di halaman ini. Pakai Buka admin."
+            note("Form password: ${if (form == null) "tidak ada" else "ada"}")
 
             if (form != null) {
                 val first = submitForm(form, page, user, pass)
-                if (first.ok) return@withContext first
-                lastMessage = first.message
+                note("Form login: ${first.message}")
+                if (first.ok) return@withContext first.copy(trace = trace.toString())
 
-                if (isTpLink) {
-                    val encoded = Base64.encodeToString(pass.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-                    val second = submitForm(form, page, user, encoded)
-                    if (second.ok) return@withContext second
-                    lastMessage = second.message
-                }
+                val encoded = Base64.encodeToString(pass.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+                val second = submitForm(form, page, user, encoded)
+                note("Form login (base64): ${second.message}")
+                if (second.ok) return@withContext second.copy(trace = trace.toString())
             }
 
-            if (isTpLink) {
-                val origin = originOf(page.url)
-                val jsonLogin = tpLinkJsonLogin(origin, pass)
-                if (jsonLogin.ok) return@withContext jsonLogin
-                val formLogin = tpLinkFormLogin(origin, pass)
-                if (formLogin.ok) return@withContext formLogin
-                lastMessage = formLogin.message
-            }
+            note("Mencoba endpoint TP-Link Archer…")
+            val tp = tpLinkLogin(originOf(page.url), user, pass, trace)
+            if (tp.ok) return@withContext tp.copy(trace = trace.toString())
 
             LoginResult(
                 false,
-                lastMessage + "\nCoba tombol Buka admin untuk login manual.",
-                page.url
+                "Login otomatis belum berhasil.\n" + tp.message +
+                    "\nCoba tombol Buka admin untuk login manual.",
+                page.url,
+                trace = trace.toString()
             )
         }
+
+    private data class RsaKey(val n: String, val e: String, val source: String)
+    private data class RsaAuth(val seq: Long, val n: String, val e: String)
+
+    /**
+     * Login TP-Link Archer. Firmware baru memakai RSA 2048 + form sederhana,
+     * firmware klasik memakai RSA 1024 + AES/signature.
+     */
+    private fun tpLinkLogin(
+        origin: String,
+        user: String,
+        pass: String,
+        trace: StringBuilder
+    ): LoginResult {
+        val keys = fetchKey(origin, "form=keys", trace)
+
+        if (keys != null && keys.n.length >= 512) {
+            trace.append("Terdeteksi firmware TP-Link baru (RSA 2048).\n")
+            return tpLinkV11Login(origin, pass, keys, trace)
+        }
+
+        if (keys != null && keys.n.length == 256) {
+            val auth = fetchAuth(origin, trace)
+            if (auth != null) {
+                trace.append("Terdeteksi firmware TP-Link klasik (AES + signature).\n")
+                val pkcs = tpLinkClassicLogin(origin, user, pass, keys, auth, noPadding = false, trace)
+                if (pkcs.ok) return pkcs
+                return tpLinkClassicLogin(origin, user, pass, keys, auth, noPadding = true, trace)
+            }
+        }
+
+        val key = keys ?: fetchKey(origin, "form=login", trace)
+        if (key != null) {
+            trace.append("Mencoba login RSA sederhana…\n")
+            val rawFirst = key.source == "login"
+            val first = tpLinkRsaLogin(origin, pass, key, pkcs1 = !rawFirst, trace)
+            if (first.ok) return first
+            return tpLinkRsaLogin(origin, pass, key, pkcs1 = rawFirst, trace)
+        }
+
+        trace.append("Mencoba login JSON/form sederhana…\n")
+        val json = tpLinkJsonLogin(origin, pass)
+        trace.append("JSON base64: ${json.message}\n")
+        if (json.ok) return json
+
+        val form = tpLinkFormLogin(origin, pass)
+        trace.append("Form base64: ${form.message}\n")
+        if (form.ok) return form
+
+        return LoginResult(false, "Endpoint TP-Link tidak menerima password.", origin)
+    }
+
+    private fun fetchKey(origin: String, form: String, trace: StringBuilder): RsaKey? {
+        val base = "$origin/cgi-bin/luci/;stok=/login?$form"
+        val attempts = listOf(
+            "$base&operation=read" to "",
+            base to "operation=read",
+            base to "{\"operation\":\"read\"}"
+        )
+
+        for ((url, body) in attempts) {
+            val json = postRaw(url, body, body.startsWith("{")) ?: continue
+            val data = json.optJSONObject("data") ?: json.optJSONObject("result") ?: json
+            val array = data.optJSONArray("password") ?: continue
+            if (array.length() < 2) continue
+
+            val n = array.optString(0)
+            val e = array.optString(1)
+            if (n.isNotBlank() && e.isNotBlank()) {
+                val source = if (form == "form=keys") "keys" else "login"
+                trace.append("Kunci RSA password: $source (${n.length} hex)\n")
+                return RsaKey(n, e, source)
+            }
+        }
+        return null
+    }
+
+    private fun fetchAuth(origin: String, trace: StringBuilder): RsaAuth? {
+        val base = "$origin/cgi-bin/luci/;stok=/login?form=auth"
+        val attempts = listOf(
+            "$base&operation=read" to "",
+            base to "operation=read",
+            base to "{\"operation\":\"read\"}"
+        )
+
+        for ((url, body) in attempts) {
+            val json = postRaw(url, body, body.startsWith("{")) ?: continue
+            val data = json.optJSONObject("data") ?: json.optJSONObject("result") ?: continue
+            val array = data.optJSONArray("key") ?: continue
+            val seq = data.optString("seq", "")
+            if (array.length() >= 2 && seq.isNotBlank()) {
+                trace.append("Kunci signature + seq: ada\n")
+                return RsaAuth(seq.toLongOrNull() ?: 0L, array.optString(0), array.optString(1))
+            }
+        }
+        trace.append("Kunci signature: tidak tersedia\n")
+        return null
+    }
+
+    private fun tpLinkV11Login(
+        origin: String,
+        pass: String,
+        key: RsaKey,
+        trace: StringBuilder
+    ): LoginResult {
+        val password = rsaEncryptPkcs1(pass, key.n, key.e)
+        val bodies = listOf(
+            "operation=login&password=$password",
+            "operation=login&password=$password&confirm=true"
+        )
+
+        for (body in bodies) {
+            val json = postRaw("$origin/cgi-bin/luci/;stok=/login?form=login", body) ?: continue
+            val stok = stokOf(json)
+            if (stok.isNotBlank() || json.optBoolean("success", false)) {
+                return LoginResult(true, "Sesi TP-Link terbuka.", origin, stok, "tplink-v11")
+            }
+            trace.append("V1_11: ${errorOf(json)}\n")
+        }
+
+        return LoginResult(false, "Login TP-Link V1_11 gagal.", origin)
+    }
+
+    private fun tpLinkRsaLogin(
+        origin: String,
+        pass: String,
+        key: RsaKey,
+        pkcs1: Boolean,
+        trace: StringBuilder
+    ): LoginResult {
+        val password = if (pkcs1) {
+            rsaEncryptPkcs1(pass, key.n, key.e)
+        } else {
+            rsaEncryptRaw(pass, key.n, key.e)
+        }
+
+        val bodies = listOf(
+            "operation=login&password=$password",
+            "operation=login&password=$password&confirm=true"
+        )
+
+        for (body in bodies) {
+            val json = postRaw("$origin/cgi-bin/luci/;stok=/login?form=login", body) ?: continue
+            val stok = stokOf(json)
+            if (stok.isNotBlank() || json.optBoolean("success", false)) {
+                return LoginResult(
+                    true,
+                    "Sesi TP-Link terbuka.",
+                    origin,
+                    stok,
+                    if (pkcs1) "tplink-rsa" else "tplink-rsa-raw"
+                )
+            }
+            trace.append("RSA ${if (pkcs1) "PKCS1" else "raw"}: ${errorOf(json)}\n")
+        }
+
+        return LoginResult(false, "Login RSA TP-Link gagal.", origin)
+    }
+
+    private fun tpLinkClassicLogin(
+        origin: String,
+        user: String,
+        pass: String,
+        pwdKey: RsaKey,
+        auth: RsaAuth,
+        noPadding: Boolean,
+        trace: StringBuilder
+    ): LoginResult {
+        val aesKey = randomHex(8)
+        val aesIv = randomHex(8)
+        val encryptedPassword = rsaEncryptPkcs1(pass, pwdKey.n, pwdKey.e)
+        val plain = "operation=login&password=$encryptedPassword&confirm=true"
+        val data = aesEncrypt(plain, aesKey, aesIv)
+            ?: return LoginResult(false, "Enkripsi AES gagal.", origin)
+
+        val hash = md5Hex(user + pass)
+        val signData = "k=$aesKey&i=$aesIv&h=$hash&s=${auth.seq + data.length}"
+        val sign = rsaSign(signData, auth.n, auth.e, pkcs1 = !noPadding)
+        if (sign.isBlank()) {
+            return LoginResult(false, "Signature RSA gagal.", origin)
+        }
+
+        val body = FormBody.Builder()
+            .add("sign", sign)
+            .add("data", data)
+            .build()
+
+        val request = Request.Builder()
+            .url("$origin/cgi-bin/luci/;stok=/login?form=login")
+            .header("Referer", "$origin/webpages/index.html")
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .post(body)
+            .build()
+
+        return try {
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string() ?: ""
+                val json = try {
+                    JSONObject(text.trim())
+                } catch (_: Exception) {
+                    null
+                }
+
+                if (json == null) {
+                    trace.append("Signed ${if (noPadding) "raw" else "PKCS1"}: respons bukan JSON\n")
+                    return LoginResult(false, "Respons TP-Link tidak dikenali.", origin)
+                }
+
+                val payload = decodeSignedPayload(json, aesKey, aesIv)
+                val stok = payload?.let { stokOf(it) } ?: stokOf(json)
+                val success = stok.isNotBlank() ||
+                    json.optBoolean("success", false) ||
+                    payload?.optBoolean("success", false) == true
+
+                if (success) {
+                    LoginResult(
+                        true,
+                        "Sesi TP-Link terbuka.",
+                        response.request.url.toString(),
+                        stok,
+                        "tplink-classic"
+                    )
+                } else {
+                    trace.append(
+                        "Signed ${if (noPadding) "raw" else "PKCS1"}: ${errorOf(payload ?: json)}\n"
+                    )
+                    LoginResult(false, "Login TP-Link klasik gagal.", origin)
+                }
+            }
+        } catch (e: Exception) {
+            trace.append("Signed: ${e.message ?: "kesalahan jaringan"}\n")
+            LoginResult(false, "Login TP-Link klasik gagal.", origin)
+        }
+    }
+
+    private fun decodeSignedPayload(json: JSONObject, key: String, iv: String): JSONObject? {
+        val dataObject = json.optJSONObject("data")
+        if (dataObject != null) {
+            return if (dataObject.has("stok") || dataObject.has("success")) dataObject else null
+        }
+
+        val dataString = json.optString("data", "")
+        if (dataString.isBlank()) return null
+        val decrypted = aesDecrypt(dataString, key, iv) ?: return null
+        return try {
+            JSONObject(decrypted)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun postRaw(url: String, body: String, jsonBody: Boolean = false): JSONObject? {
+        return try {
+            val type = if (jsonBody) {
+                "application/json; charset=utf-8"
+            } else {
+                "application/x-www-form-urlencoded"
+            }
+            val request = Request.Builder()
+                .url(url)
+                .header("Referer", originOf(url) + "/")
+                .header("Content-Type", type)
+                .post(body.toRequestBody(type.toMediaType()))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string() ?: ""
+                try {
+                    JSONObject(text.trim())
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun stokOf(json: JSONObject): String {
+        val data = json.optJSONObject("data")
+        val nested = data?.optString("stok", "") ?: ""
+        if (nested.isNotBlank()) return nested
+        return json.optString("stok", "")
+    }
+
+    private fun errorOf(json: JSONObject): String {
+        val data = json.optJSONObject("data")
+        val nested = data?.optString("errorcode", "")?.ifBlank { null }
+        val direct = json.optString("errorcode", "").ifBlank { null }
+        val code = json.optString("error_code", "").ifBlank { null }
+        return nested ?: direct ?: code ?: "gagal"
+    }
+
+    private fun rsaEncryptPkcs1(data: String, nn: String, ee: String): String {
+        val key = KeyFactory.getInstance("RSA").generatePublic(
+            RSAPublicKeySpec(BigInteger(nn, 16), BigInteger(ee, 16))
+        )
+        val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        return hex(cipher.doFinal(data.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun rsaEncryptRaw(data: String, nn: String, ee: String): String {
+        val n = BigInteger(nn, 16)
+        val e = BigInteger(ee, 16)
+        val size = (n.bitLength() + 7) / 8
+        val raw = data.toByteArray(Charsets.UTF_8)
+        val block = ByteArray(size)
+        System.arraycopy(raw, 0, block, 0, minOf(raw.size, size))
+        val encrypted = BigInteger(1, block).modPow(e, n)
+        return fixedHex(encrypted, size)
+    }
+
+    private fun rsaSign(data: String, nn: String, ee: String, pkcs1: Boolean): String {
+        val n = BigInteger(nn, 16)
+        val size = (n.bitLength() + 7) / 8
+        val chunk = if (pkcs1) size - 11 else size
+        if (chunk <= 0) return ""
+
+        val builder = StringBuilder()
+        var position = 0
+        while (position < data.length) {
+            val part = data.substring(position, minOf(position + chunk, data.length))
+            builder.append(
+                if (pkcs1) rsaEncryptPkcs1(part, nn, ee) else rsaEncryptRaw(part, nn, ee)
+            )
+            position += chunk
+        }
+        return builder.toString()
+    }
+
+    private fun aesEncrypt(data: String, keyHex: String, ivHex: String): String? {
+        return try {
+            val key = SecretKeySpec(keyHex.toByteArray(Charsets.UTF_8), "AES")
+            val iv = IvParameterSpec(ivHex.toByteArray(Charsets.UTF_8))
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.ENCRYPT_MODE, key, iv)
+            Base64.encodeToString(
+                cipher.doFinal(data.toByteArray(Charsets.UTF_8)),
+                Base64.NO_WRAP
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun aesDecrypt(data: String, keyHex: String, ivHex: String): String? {
+        return try {
+            val key = SecretKeySpec(keyHex.toByteArray(Charsets.UTF_8), "AES")
+            val iv = IvParameterSpec(ivHex.toByteArray(Charsets.UTF_8))
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.DECRYPT_MODE, key, iv)
+            String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun randomHex(byteCount: Int): String {
+        val bytes = ByteArray(byteCount)
+        SecureRandom().nextBytes(bytes)
+        return hex(bytes)
+    }
+
+    private fun md5Hex(text: String): String {
+        return hex(MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun hex(bytes: ByteArray): String {
+        val builder = StringBuilder(bytes.size * 2)
+        for (byte in bytes) {
+            val value = byte.toInt() and 0xff
+            builder.append(Character.forDigit(value shr 4, 16))
+            builder.append(Character.forDigit(value and 0x0f, 16))
+        }
+        return builder.toString()
+    }
+
+    private fun fixedHex(value: BigInteger, size: Int): String {
+        val bytes = value.toByteArray()
+        val out = ByteArray(size)
+        val source = if (bytes.size > size) {
+            bytes.copyOfRange(bytes.size - size, bytes.size)
+        } else {
+            bytes
+        }
+        System.arraycopy(source, 0, out, size - source.size, source.size)
+        return hex(out)
+    }
 
     private fun submitForm(
         form: Element,
