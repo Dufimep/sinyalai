@@ -6,8 +6,9 @@
 Asisten Wi-Fi rumah untuk Android. Sambungkan HP ke Wi-Fi, SinyalAI mendeteksi
 gateway dan router, membaca kondisi jaringan, lalu menjawab pertanyaan lewat AI.
 
-**Fase 1: hanya baca.** Aplikasi tidak mengubah setting router. Semua data
-jaringan dibaca dari HP dan halaman admin router milikmu sendiri.
+Mulai versi **1.1.0**, SinyalAI punya **Terminal router**: ketik perintah untuk
+mengubah channel, DNS, password Wi-Fi, atau restart router. Setiap aksi tulis
+meminta konfirmasi dan menyimpan backup lebih dulu.
 
 ---
 
@@ -17,12 +18,12 @@ APK dibuat otomatis oleh GitHub Actions:
 
 **https://github.com/Dufimep/sinyalai/releases/latest**
 
-Nama file: `SinyalAI-1.0.0.apk` (debug-signed, siap sideload).
+Nama file: `SinyalAI-1.1.0.apk` (debug-signed, siap sideload).
 
 ### Pasang dari HP
 
 1. Buka link release di browser HP.
-2. Unduh `SinyalAI-1.0.0.apk`.
+2. Unduh `SinyalAI-1.1.0.apk`.
 3. Buka file → izinkan **Install unknown apps** untuk browser.
 4. Install.
 
@@ -36,22 +37,71 @@ Tidak butuh laptop, tidak butuh root.
    kekuatan sinyal, IP HP, gateway, dan latensi.
 2. **Deteksi router.** App mencoba `http://gateway` dan mengenali merek dari
    judul halaman, header server, dan nama field login.
-3. **Masuk.** Password admin dipakai untuk membuka sesi lokal. Disimpan
-   terenkripsi di Android Keystore, tidak pernah dikirim ke AI cloud.
+3. **Masuk.** Router yang hanya meminta password (misalnya TP-Link baru)
+   didukung — field username otomatis disembunyikan. Password admin disimpan
+   terenkripsi di Android Keystore dan tidak pernah dikirim ke AI cloud.
 4. **Dashboard.** Channel, DNS, perangkat terhubung, status WAN, dan tes
-   kecepatan. Semua read-only.
-5. **Tanya AI.** Agent lokal jalan tanpa API key. AI cloud opsional
-   (OpenAI-compatible) dengan data yang sudah disanitasi.
+   kecepatan.
+5. **Terminal atau AI.** Buka **Terminal** untuk aksi router, atau **Buka AI**
+   untuk bertanya dengan bahasa biasa.
 
 ---
 
-## Fitur Fase 1
+## Terminal router
+
+Buka dari kartu AI di dashboard atau ikon terminal di halaman Agent.
+
+```
+❯ help
+❯ status
+❯ scan
+❯ speedtest
+❯ login Nino123
+❯ set channel 6
+❯ set dns 1.1.1.1 1.0.0.1
+❯ set password RahasiaBaru123
+❯ backup
+❯ rollback
+❯ reboot
+```
+
+| Perintah | Fungsi |
+|---|---|
+| `help` | Daftar perintah |
+| `status` | Sesi, channel, DNS, WAN IP, uptime, perangkat |
+| `scan` | Pindai Wi-Fi sekitar + saran channel |
+| `devices` | Daftar perangkat dari router |
+| `speedtest` | Ukur unduh, unggah, ping |
+| `login <password>` | Simpan login router (terenkripsi) |
+| `set channel <n>` | Ubah channel 2.4 GHz (1-13) atau 5 GHz (36-165) |
+| `set dns <utama> [kedua]` | Ubah DNS router |
+| `set password <baru>` | Ganti password Wi-Fi (konfirmasi `UBAH`) |
+| `backup` | Simpan channel & DNS saat ini |
+| `rollback` | Kembalikan channel & DNS dari backup |
+| `rollback password` | Kembalikan password Wi-Fi lama bila terbaca |
+| `reboot` | Restart router |
+| `ai <pertanyaan>` | Tanya asisten lokal |
+| `clear` | Bersihkan layar |
+
+**Alur konfirmasi.** Perintah tulis tidak langsung dijalankan. Terminal
+menampilkan ringkasan, lalu kamu harus mengetik `ya` (atau `UBAH` untuk ganti
+password). Ketik `batal` untuk membatalkan. Channel dan DNS otomatis membuat
+backup sebelum diubah.
+
+**Keamanan password.** Perintah `set password` tidak menampilkan password di
+layar. Password admin router tetap terenkripsi dan tidak pernah masuk ke
+percakapan AI cloud.
+
+---
+
+## Fitur
 
 | Fitur | Status |
 |---|---|
 | Deteksi Wi-Fi, band, channel, RSSI, IP, gateway, DNS | ✅ |
 | Deteksi merek router (ZTE, Huawei, TP-Link, Tenda, Xiaomi, ASUS, MikroTik, FiberHome, Nokia, OpenWrt) | ✅ best-effort |
-| Login otomatis form admin (generic) | ✅ best-effort |
+| Login form admin generic | ✅ best-effort |
+| Login password-only (tanpa username) | ✅ |
 | Mode manual lewat WebView admin | ✅ |
 | Dashboard read-only | ✅ |
 | Baca status router: channel, DNS, WAN IP, uptime | ✅ bila halaman dikenali |
@@ -62,7 +112,11 @@ Tidak butuh laptop, tidak butuh root.
 | AI lokal offline (bahasa Indonesia) | ✅ |
 | AI cloud OpenAI-compatible + tool read-only | ✅ opsional |
 | Password router terenkripsi (Android Keystore AES-GCM) | ✅ |
-| Ubah setting router | ❌ Fase 2 |
+| Terminal perintah + konfirmasi | ✅ |
+| Ubah channel & DNS | ✅ best-effort, TP-Link Archer |
+| Ganti password Wi-Fi | ✅ best-effort, TP-Link Archer |
+| Backup & rollback channel/DNS | ✅ |
+| Reboot router | ✅ best-effort, TP-Link Archer |
 
 ---
 
@@ -78,16 +132,18 @@ Tidak butuh laptop, tidak butuh root.
 - “router”
 
 Jawaban disusun dari data nyata: sinyal, channel, jumlah perangkat, dan hasil
-tes terakhir.
+tes terakhir. Kalau kamu mengetik pertanyaan biasa di Terminal, SinyalAI
+menjawab lewat agen lokal ini.
 
 **Mode cloud (opsional).** Isi API key di **Pengaturan → AI cloud**
 (OpenAI, OpenRouter, Groq, atau Ollama). Model boleh memanggil tool:
 
 `get_network_status`, `scan_wifi`, `speed_test`, `get_router_status`, `list_devices`.
 
-Semua tool hanya membaca. AI cloud **tidak** menerima password router, SSID,
-atau MAC lengkap. Data yang dikirim: band, channel, RSSI, gateway, DNS, jumlah
-perangkat, merek router, dan hasil tes.
+Semua tool cloud hanya membaca. AI cloud **tidak** menerima password router,
+SSID, atau MAC lengkap. Data yang dikirim: band, channel, RSSI, gateway, DNS,
+jumlah perangkat, merek router, dan hasil tes. Perubahan setting tetap dilakukan
+oleh kamu lewat Terminal.
 
 ---
 
@@ -97,6 +153,7 @@ perangkat, merek router, dan hasil tes.
 - Tidak ada password di log, file repo, atau request AI.
 - Tidak ada brute force, scan password default, atau akses ke router orang lain.
 - Hanya untuk router yang kamu miliki dan jaringan lokalmu sendiri.
+- Setiap aksi tulis minta konfirmasi eksplisit; tidak ada perubahan diam-diam.
 - Tombol **Lupakan router** menghapus kredensial dan kunci enkripsi.
 - APK debug ditandatangani debug key; bukan untuk Play Store.
 
@@ -104,9 +161,16 @@ perangkat, merek router, dan hasil tes.
 
 ## Batasan (jujur)
 
+- **Aksi tulis masih best-effort dan hanya untuk TP-Link Archer.** Endpoint
+  JSON/LuCI berbeda antar model dan versi firmware. Kalau router menolak,
+  Terminal menampilkan panduan menu. Merek lain belum punya adapter tulis.
+- **Belum diuji di semua model TP-Link.** Router kamu mungkin memakai field
+  atau path yang berbeda. Selalu jalankan `backup` sebelum mengubah setting.
+- **Ganti password Wi-Fi memutus semua perangkat.** Rollback password hanya
+  tersedia kalau PSK lama bisa dibaca dari router (tidak disamarkan `****`).
 - **Halaman admin router tidak standar.** Login otomatis adalah best-effort.
   Kalau gagal, tombol **Buka admin** membuka halaman asli router untuk login
-  manual. Fase 1 tidak memaksa.
+  manual.
 - **Sebagian router IndiHome mengunci menu** channel/DNS. App akan menampilkan
   data yang bisa dibaca dan menjelaskan batasannya.
 - **Tidak bisa menambah kecepatan melebihi paket ISP.** Yang bisa diperbaiki:
@@ -134,7 +198,7 @@ cd sinyalai
 
 APK ada di `app/build/outputs/apk/debug/app-debug.apk`.
 
-CI: setiap push ke `main` membangun APK dan memperbarui Release `v1.0.0`
+CI: setiap push ke `main` membangun APK dan memperbarui Release `v1.1.0`
 (`.github/workflows/build.yml`).
 
 ---
@@ -145,16 +209,18 @@ CI: setiap push ke `main` membangun APK dan memperbarui Release `v1.0.0`
 app/src/main/java/com/sinyalai/app/
   MainActivity.kt      Onboarding, deteksi, dashboard, login, speed test
   AgentActivity.kt     Chat AI lokal + cloud, tool loop
+  TerminalActivity.kt  Terminal perintah + konfirmasi aksi router
   SettingsActivity.kt  API key, router tersimpan, privasi
   RouterWebActivity.kt Halaman admin asli (fallback manual)
   Net.kt               Wi-Fi, gateway, DNS, latensi, scan channel
   SpeedTest.kt         Cloudflare unduh/unggah/ping
   RouterProbe.kt       Fingerprint + login + scrape status (read-only)
+  RouterWriter.kt      Aksi tulis TP-Link, backup & rollback
   LocalAgent.kt        Intent parser offline bahasa Indonesia
   CloudClient.kt       OpenAI-compatible HTTP
   Tools.kt             Tool read-only untuk AI cloud
   SecureStore.kt       Android Keystore AES-GCM
-  Prefs.kt             Pengaturan + riwayat tes
+  Prefs.kt             Pengaturan + riwayat tes + backup router
   UI.kt                Helper dialog, toast, format
 ```
 
@@ -162,9 +228,9 @@ app/src/main/java/com/sinyalai/app/
 
 ## Roadmap
 
-- [ ] **Fase 2** — aksi aman: ganti channel, DNS, band, reboot + konfirmasi,
-      backup konfigurasi, dan rollback otomatis.
-- [ ] Adapter khusus per merek (ZTE F609/F670, Huawei HG8245, TP-Link Archer).
+- [x] **Fase 2** — ganti channel, DNS, password, reboot + konfirmasi,
+      backup konfigurasi, dan rollback.
+- [ ] Adapter tulis khusus ZTE F609/F670 dan Huawei HG8245.
 - [ ] Grafik riwayat kecepatan.
 - [ ] Auto-tune: scan → terapkan channel → tes → rollback bila lebih buruk.
 - [ ] Deteksi perangkat baru + notifikasi.

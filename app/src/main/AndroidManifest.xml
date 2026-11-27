@@ -33,6 +33,7 @@
         </activity>
 
         <activity android:name=".AgentActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".TerminalActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".RouterWebActivity" android:exported="false" />
     </application>

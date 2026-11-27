@@ -24,22 +24,29 @@
         android:textColor="@color/muted"
         android:textSize="12sp" />
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:text="Username"
-        android:textColor="@color/muted"
-        android:textSize="11sp" />
-
-    <EditText
-        android:id="@+id/loginUser"
-        style="@style/InputBox"
+    <LinearLayout
+        android:id="@+id/loginUserBlock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:hint="admin"
-        android:inputType="text" />
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Username"
+            android:textColor="@color/muted"
+            android:textSize="11sp" />
+
+        <EditText
+            android:id="@+id/loginUser"
+            style="@style/InputBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="admin"
+            android:inputType="text" />
+    </LinearLayout>
 
     <TextView
         android:layout_width="wrap_content"

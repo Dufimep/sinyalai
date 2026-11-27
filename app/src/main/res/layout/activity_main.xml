@@ -51,9 +51,19 @@
                 </LinearLayout>
 
                 <ImageButton
+                    android:id="@+id/btnTerminalTop"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_icon_badge"
+                    android:contentDescription="Terminal router"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_terminal" />
+
+                <ImageButton
                     android:id="@+id/btnRefresh"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
                     android:background="@drawable/bg_icon_badge"
                     android:contentDescription="Deteksi ulang"
                     android:padding="10dp"
@@ -625,17 +635,33 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:lineSpacingExtra="3dp"
-                    android:text="AI menjelaskan kondisi jaringan dan langkah aman. Tanpa mengubah setting router di Fase 1."
+                    android:text="Tanya kondisi jaringan, atau buka terminal untuk mengubah channel, DNS, dan password lewat perintah."
                     android:textColor="@color/muted"
                     android:textSize="13sp" />
 
-                <Button
-                    android:id="@+id/btnAi"
-                    style="@style/BtnPrimary"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
-                    android:text="Buka AI" />
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnAi"
+                        style="@style/BtnPrimary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Buka AI" />
+
+                    <Button
+                        android:id="@+id/btnTerminal"
+                        style="@style/BtnGhost"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="Terminal" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView
@@ -644,7 +670,7 @@
                 android:layout_marginTop="18dp"
                 android:gravity="center"
                 android:lineSpacingExtra="2dp"
-                android:text="Fase 1 · hanya baca\nTidak ada setting router yang diubah."
+                android:text="Aksi router selalu minta konfirmasi\nBackup otomatis · rollback tersedia."
                 android:textColor="@color/muted"
                 android:textSize="11sp" />
         </LinearLayout>

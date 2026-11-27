@@ -105,7 +105,7 @@ object LocalAgent {
         lines.add("$step. Batasi unduhan/streaming bersamaan, lalu tes ulang kecepatan.")
 
         lines.add("")
-        lines.add("Catatan jujur: kecepatan tidak bisa melebihi paket ISP. Fase 1 hanya membaca — perubahan setting router masuk Fase 2 dengan konfirmasi dan rollback.")
+        lines.add("Catatan jujur: kecepatan tidak bisa melebihi paket ISP. Perubahan channel/DNS bisa dilakukan lewat Terminal dengan konfirmasi dan rollback.")
 
         return lines.joinToString("\n")
     }
@@ -126,8 +126,8 @@ object LocalAgent {
             append("\n\n")
             append(advice.detail)
             append("\n\n")
-            append("Cara pindah channel ada di menu admin router (Wireless / WLAN / Channel). ")
-            append("Fase 1 belum mengubah setting otomatis. Kalau mau, kita siapkan Fase 2 dengan tombol konfirmasi + rollback.")
+            append("Cara cepat di SinyalAI: buka Terminal lalu jalankan `set channel ${advice.recommendedChannel}`. ")
+            append("Aplikasi menyimpan backup dulu dan meminta konfirmasi sebelum mengubah.")
         }
     }
 
@@ -149,8 +149,8 @@ object LocalAgent {
             "DNS tidak menambah bandwidth, tapi bisa mempercepat respons awal dan memblokir iklan.\n" +
             "• Cloudflare 1.1.1.1 — cepat dan umum.\n" +
             "• AdGuard 94.140.14.14 — memblokir iklan/tracker.\n\n" +
-            "Ubah DNS di router (menu Internet/WAN/DHCP) atau di Private DNS Android. " +
-            "Fase 1 belum mengubahnya otomatis."
+            "Ubah lewat Terminal: `set dns 1.1.1.1 1.0.0.1` (dengan konfirmasi), " +
+            "atau di menu Internet/WAN/DHCP router / Private DNS Android."
     }
 
     private fun speedStatus(ctx: AgentContext): String {
@@ -203,6 +203,7 @@ object LocalAgent {
             "• “dns” — penjelasan dan pilihan DNS\n" +
             "• “tes kecepatan” — hasil tes terakhir\n" +
             "• “router” — merek dan alamat admin\n\n" +
+            "Untuk mengubah setting, buka Terminal dan ketik `help`. " +
             "Tulis pertanyaan dengan bahasa biasa saja."
     }
 }

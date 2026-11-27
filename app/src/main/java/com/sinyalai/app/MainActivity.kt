@@ -114,6 +114,9 @@ class MainActivity : Activity() {
         findViewById<ImageButton>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+        findViewById<ImageButton>(R.id.btnTerminalTop).setOnClickListener {
+            startActivity(Intent(this, TerminalActivity::class.java))
+        }
         findViewById<ImageButton>(R.id.btnRefresh).setOnClickListener {
             autoStatusTried = false
             refreshAll()
@@ -121,6 +124,9 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.btnWifi).setOnClickListener { UI.openWifiSettings(this) }
         findViewById<View>(R.id.btnAi).setOnClickListener {
             startActivity(Intent(this, AgentActivity::class.java))
+        }
+        findViewById<View>(R.id.btnTerminal).setOnClickListener {
+            startActivity(Intent(this, TerminalActivity::class.java))
         }
         btnLogin.setOnClickListener { showLoginDialog() }
         findViewById<View>(R.id.btnWeb).setOnClickListener { openRouterWeb() }
@@ -499,6 +505,7 @@ class MainActivity : Activity() {
         )
 
         val sub = dialog.findViewById<TextView>(R.id.loginSub)
+        val userBlock = dialog.findViewById<View>(R.id.loginUserBlock)
         val userField = dialog.findViewById<EditText>(R.id.loginUser)
         val passField = dialog.findViewById<EditText>(R.id.loginPass)
         val error = dialog.findViewById<TextView>(R.id.loginError)
@@ -507,11 +514,16 @@ class MainActivity : Activity() {
         val url = prefs.routerUrl.ifBlank {
             routerInfo?.url ?: snapshot?.gateway?.takeIf { it.isNotBlank() }?.let { "http://$it" } ?: ""
         }
+        val passwordOnly = routerInfo?.passwordOnly == true
 
-        sub.text = if (url.isBlank()) {
-            "Alamat router belum ditemukan. Sambungkan Wi-Fi lalu deteksi ulang."
-        } else {
-            "Router: $url"
+        userBlock.visibility = if (passwordOnly) View.GONE else View.VISIBLE
+        sub.text = when {
+            url.isBlank() ->
+                "Alamat router belum ditemukan. Sambungkan Wi-Fi lalu deteksi ulang."
+            passwordOnly ->
+                "Router: $url\nHanya password admin yang diperlukan."
+            else ->
+                "Router: $url"
         }
         userField.setText(prefs.routerUser.ifBlank { "admin" })
         if (prefs.hasSavedLogin) passField.setText(prefs.routerPassword)

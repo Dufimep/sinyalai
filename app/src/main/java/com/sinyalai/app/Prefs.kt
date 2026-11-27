@@ -133,4 +133,12 @@ class Prefs(context: Context) {
     var lastRouterDevices: Int
         get() = sp.getInt("router_devices", -1)
         set(value) = sp.edit().putInt("router_devices", value).apply()
+
+    var routerBackup: String
+        get() = sp.getString("router_backup", "") ?: ""
+        set(value) = sp.edit().putString("router_backup", value).apply()
+
+    var wifiPskBackup: String
+        get() = SecureStore.decrypt(sp.getString("wifi_psk_backup", "") ?: "") ?: ""
+        set(value) = sp.edit().putString("wifi_psk_backup", SecureStore.encrypt(value) ?: "").apply()
 }

@@ -54,6 +54,9 @@ class AgentActivity : Activity() {
         recycler.adapter = adapter
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
+        findViewById<ImageButton>(R.id.btnTerminal).setOnClickListener {
+            startActivity(android.content.Intent(this, TerminalActivity::class.java))
+        }
 
         updateMode()
         adapter.add(LocalAgent.greeting(), user = false)
@@ -244,7 +247,9 @@ class AgentActivity : Activity() {
 
         return "Kamu SinyalAI, asisten Wi-Fi rumah untuk pengguna Indonesia. " +
             "Jawab singkat, jelas, dan santai dalam bahasa Indonesia. " +
-            "Kamu hanya bisa MEMBACA jaringan dan menjalankan tes; kamu belum bisa mengubah setting router. " +
+            "Kamu hanya bisa MEMBACA jaringan lewat tool. Perubahan setting dilakukan pengguna sendiri " +
+            "di Terminal aplikasi dengan konfirmasi; sarankan perintah yang tepat seperti " +
+            "`set channel 6`, `set dns 1.1.1.1 1.0.0.1`, atau `backup`, tapi jangan pernah mengaku sudah menjalankannya. " +
             "Jangan pernah meminta atau menyebut password router. " +
             "Selalu jujur: kecepatan tidak bisa melebihi paket ISP, dan beberapa menu dikunci ISP. " +
             "Gunakan tool untuk data nyata sebelum menyimpulkan. " +
