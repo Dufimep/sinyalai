@@ -565,7 +565,18 @@ class MainActivity : Activity() {
                 } else {
                     btn.isEnabled = true
                     error.setTextColor(getColor(R.color.danger))
-                    error.text = result.message + "\nCoba tombol Buka admin untuk login manual."
+                    val trace = result.trace.trim().lines().take(8)
+                        .filter { it.isNotBlank() }
+                        .joinToString("\n")
+                    error.text = buildString {
+                        append(result.message)
+                        if (trace.isNotBlank()) {
+                            append("\n\nJejak login:\n")
+                            append(trace)
+                        }
+                        append("\n\nPastikan ini password admin router, bukan password Wi-Fi.")
+                        append("\nCoba tombol Buka admin untuk login manual.")
+                    }
                 }
             }
         }

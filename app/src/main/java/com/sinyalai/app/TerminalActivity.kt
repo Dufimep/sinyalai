@@ -330,6 +330,7 @@ class TerminalActivity : Activity() {
             }
         } else {
             append(("✖ ${result.message}" to color(R.color.danger)))
+            append(("Pastikan yang dimasukkan adalah password admin router, bukan password Wi-Fi." to color(R.color.muted)))
             appendTrace(result.trace)
         }
     }
