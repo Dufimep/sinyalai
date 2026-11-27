@@ -8,7 +8,7 @@ gateway dan router, membaca kondisi jaringan, lalu menjawab pertanyaan lewat AI.
 
 Mulai versi **1.1.0**, SinyalAI punya **Terminal router**: ketik perintah untuk
 mengubah channel, DNS, password Wi-Fi, atau restart router. Setiap aksi tulis
-meminta konfirmasi dan menyimpan backup lebih dulu. Versi **1.1.2** memperbaiki
+meminta konfirmasi dan menyimpan backup lebih dulu. Versi **1.1.3** memperbaiki
 login TP-Link Archer yang halamannya tidak punya form HTML (login LuCI/RSA),
 mendeteksi ulang alamat router jika berubah, dan menampilkan jejak diagnosa
 lewat perintah `debug`.
@@ -21,12 +21,12 @@ APK dibuat otomatis oleh GitHub Actions:
 
 **https://github.com/Dufimep/sinyalai/releases/latest**
 
-Nama file: `SinyalAI-1.1.2.apk` (debug-signed, siap sideload).
+Nama file: `SinyalAI-1.1.3.apk` (debug-signed, siap sideload).
 
 ### Pasang dari HP
 
 1. Buka link release di browser HP.
-2. Unduh `SinyalAI-1.1.2.apk`.
+2. Unduh `SinyalAI-1.1.3.apk`.
 3. Buka file → izinkan **Install unknown apps** untuk browser.
 4. Install.
 
@@ -205,7 +205,7 @@ cd sinyalai
 
 APK ada di `app/build/outputs/apk/debug/app-debug.apk`.
 
-CI: setiap push ke `main` membangun APK dan memperbarui Release `v1.1.2`
+CI: setiap push ke `main` membangun APK dan memperbarui Release `v1.1.3`
 (`.github/workflows/build.yml`).
 
 ---

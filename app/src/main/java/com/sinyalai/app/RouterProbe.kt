@@ -700,10 +700,9 @@ class RouterProbe {
     }
 
     private fun rsaSign(data: String, nn: String, ee: String, pkcs1: Boolean): String {
-        val n = BigInteger(nn, 16)
-        val size = (n.bitLength() + 7) / 8
-        val chunk = if (pkcs1) size - 11 else size
-        if (chunk <= 0) return ""
+        // TP-Link JS memecah string signature menjadi blok 53 karakter
+        // (PKCS#1) atau 64 karakter (raw RSA), bukan sebesar modulus.
+        val chunk = if (pkcs1) 53 else 64
 
         val builder = StringBuilder()
         var position = 0
