@@ -530,7 +530,12 @@ class TerminalActivity : Activity() {
     }
 
     private suspend fun resolveUrl(): String {
-        if (prefs.routerUrl.isNotBlank()) return prefs.routerUrl
+        val saved = prefs.routerUrl
+        if (saved.isNotBlank()) {
+            if (probe.reachable(saved)) return saved
+            // Alamat lama tidak menjawab (pindah Wi-Fi / gateway berubah).
+            prefs.routerUrl = ""
+        }
 
         val snap = withContext(Dispatchers.IO) { Net.snapshot(this@TerminalActivity) }
         if (!snap.connected) return ""

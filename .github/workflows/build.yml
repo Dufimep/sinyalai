@@ -47,27 +47,27 @@ jobs:
           ./gradlew :app:assembleDebug --no-daemon --console=plain
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk SinyalAI-1.1.1.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk SinyalAI-1.1.2.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: SinyalAI-debug
-          path: SinyalAI-1.1.1.apk
+          path: SinyalAI-1.1.2.apk
           retention-days: 30
 
       - name: Publish release (main only)
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.1
-          name: SinyalAI v1.1.1
+          tag_name: v1.1.2
+          name: SinyalAI v1.1.2
           make_latest: true
-          files: SinyalAI-1.1.1.apk
+          files: SinyalAI-1.1.2.apk
           body: |
-            ## SinyalAI 1.1.1 — Perbaikan login TP-Link Archer
+            ## SinyalAI 1.1.2 — Perbaikan login TP-Link Archer
 
-            APK debug siap sideload. Unduh `SinyalAI-1.1.1.apk` di bawah.
+            APK debug siap sideload. Unduh `SinyalAI-1.1.2.apk` di bawah.
 
             **Cara pakai:**
             1. Sambungkan HP ke Wi-Fi rumah.
@@ -76,10 +76,13 @@ jobs:
             4. Lihat dashboard: sinyal, channel, perangkat, DNS, dan tes kecepatan.
             5. Buka Terminal untuk aksi router, atau Tanya AI soal Wi-Fi rumah.
 
-            **Baru di 1.1.1:** Login Archer yang tidak punya form HTML kini
+            **Baru di 1.1.2:** Login Archer yang tidak punya form HTML kini
             dicoba lewat endpoint LuCI/RSA resmi TP-Link (V1_11, RSA klasik,
-            dan signature AES). Jika masih gagal, terminal menampilkan jejak
-            login dan perintah `debug` untuk diagnosa.
+            dan signature AES). Halaman TP-Link/Archer dideteksi lebih dulu
+            agar tidak membuang percobaan ke form kosong. Alamat router lama
+            otomatis dideteksi ulang jika tidak menjawab. Jika masih gagal,
+            terminal menampilkan jejak login dan perintah `debug` untuk
+            diagnosa.
 
             Perintah: `help`, `status`, `scan`, `devices`, `speedtest`,
             `login <password>`, `debug`, `set channel <n>`,

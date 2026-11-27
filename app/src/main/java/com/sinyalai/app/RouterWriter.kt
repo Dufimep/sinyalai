@@ -29,13 +29,19 @@ class RouterWriter(private val prefs: Prefs) {
             )
         }
 
-        val login = probe.login(prefs.routerUrl, prefs.routerUser, prefs.routerPassword)
+        val login = if (base.isBlank() || stok.isBlank()) {
+            probe.login(prefs.routerUrl, prefs.routerUser, prefs.routerPassword)
+        } else {
+            RouterProbe.LoginResult(true, "Sesi masih aktif.", prefs.routerUrl, stok, "cache")
+        }
         if (!login.ok) {
+            base = ""
+            stok = ""
             return ActionResult(false, login.message, "Coba `login <password>` lagi atau Buka admin.")
         }
 
         base = probe.originOf(prefs.routerUrl.ifBlank { login.finalUrl })
-        stok = login.stok.ifBlank { probe.extractStok(login.finalUrl) }
+        stok = login.stok.ifBlank { stok }.ifBlank { probe.extractStok(login.finalUrl) }
 
         if (stok.isBlank()) {
             return ActionResult(

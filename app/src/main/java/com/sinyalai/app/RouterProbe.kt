@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
+import okhttp3.Credentials
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -83,11 +84,25 @@ class RouterProbe {
 
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
+    @Volatile
+    private var basicAuth: String? = null
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .followRedirects(true)
         .cookieJar(MemoryCookieJar())
+        .addInterceptor { chain ->
+            val auth = basicAuth
+            val request = if (auth.isNullOrBlank()) {
+                chain.request()
+            } else {
+                chain.request().newBuilder()
+                    .header("Authorization", auth)
+                    .build()
+            }
+            chain.proceed(request)
+        }
         .build()
 
     private data class Page(val url: String, val body: String, val code: Int, val server: String)
@@ -110,6 +125,11 @@ class RouterProbe {
         } catch (_: Exception) {
             null
         }
+    }
+
+    suspend fun reachable(url: String): Boolean = withContext(Dispatchers.IO) {
+        if (url.isBlank()) return@withContext false
+        fetch(url) != null
     }
 
     suspend fun probe(gateway: String): Info = withContext(Dispatchers.IO) {
@@ -247,7 +267,7 @@ class RouterProbe {
                 trace.append(line).append('\n')
             }
 
-            val page = fetch(baseUrl)
+            var page = fetch(baseUrl)
             if (page == null) {
                 note("Halaman admin tidak bisa dibuka.")
                 val tp = tpLinkLogin(originOf(baseUrl), user, pass, trace)
@@ -260,14 +280,56 @@ class RouterProbe {
                 )
             }
 
+            // Sebagian firmware Archer lama memakai HTTP Basic auth, bukan form.
+            if (page.code == 401) {
+                note("Router meminta HTTP Basic auth. Mencoba kredensial…")
+                basicAuth = Credentials.basic(user.ifBlank { "admin" }, pass)
+                val retry = fetch(baseUrl)
+                if (retry != null && retry.code != 401) {
+                    page = retry
+                    note("Basic auth diterima (HTTP ${retry.code}).")
+                } else {
+                    basicAuth = null
+                    note("Basic auth ditolak router.")
+                }
+            }
+
             note("HTTP ${page.code} · ${page.url} · server=${page.server.ifBlank { "-" }}")
             val doc = Jsoup.parse(page.body, page.url)
             note("Judul: ${doc.title().ifBlank { "(tanpa judul)" }}")
+
+            if (basicAuth != null && page.code in 200..299 &&
+                doc.select("input[type=password]").isEmpty() && page.body.length > 80
+            ) {
+                note("Halaman admin terbuka lewat Basic auth.")
+                return@withContext LoginResult(
+                    true,
+                    "Sesi router terbuka (Basic auth).",
+                    page.url,
+                    extractStok(page.url),
+                    "basic",
+                    trace.toString()
+                )
+            }
 
             val form = doc.select("form").firstOrNull {
                 it.selectFirst("input[type=password]") != null
             }
             note("Form password: ${if (form == null) "tidak ada" else "ada"}")
+
+            val pageLower = (page.body.take(200_000) + " " + page.url + " " + page.server).lowercase()
+            val looksTpLink = pageLower.contains("tp-link") || pageLower.contains("tplink") ||
+                pageLower.contains("archer") || pageLower.contains("cgi-bin/luci") ||
+                page.url.contains("/webpages/")
+
+            // Archer sering menampilkan form kosong/JS. Coba endpoint Archer dulu
+            // agar tidak membuang percobaan login ke form yang tidak dipakai.
+            if (looksTpLink) {
+                note("Halaman terlihat TP-Link/Archer. Mencoba endpoint Archer…")
+                val tp = tpLinkLogin(originOf(page.url), user, pass, trace)
+                if (tp.ok) return@withContext tp.copy(trace = trace.toString())
+                note("Endpoint Archer: ${tp.message}")
+            }
 
             if (form != null) {
                 val first = submitForm(form, page, user, pass)
@@ -280,17 +342,26 @@ class RouterProbe {
                 if (second.ok) return@withContext second.copy(trace = trace.toString())
             }
 
-            note("Mencoba endpoint TP-Link Archer…")
-            val tp = tpLinkLogin(originOf(page.url), user, pass, trace)
-            if (tp.ok) return@withContext tp.copy(trace = trace.toString())
+            if (!looksTpLink) {
+                note("Mencoba endpoint TP-Link Archer…")
+                val tp = tpLinkLogin(originOf(page.url), user, pass, trace)
+                if (tp.ok) return@withContext tp.copy(trace = trace.toString())
 
-            LoginResult(
-                false,
-                "Login otomatis belum berhasil.\n" + tp.message +
-                    "\nCoba tombol Buka admin untuk login manual.",
-                page.url,
-                trace = trace.toString()
-            )
+                LoginResult(
+                    false,
+                    "Login otomatis belum berhasil.\n" + tp.message +
+                        "\nCoba tombol Buka admin untuk login manual.",
+                    page.url,
+                    trace = trace.toString()
+                )
+            } else {
+                LoginResult(
+                    false,
+                    "Login otomatis belum berhasil.\nCoba tombol Buka admin untuk login manual.",
+                    page.url,
+                    trace = trace.toString()
+                )
+            }
         }
 
     private data class RsaKey(val n: String, val e: String, val source: String)
@@ -353,7 +424,7 @@ class RouterProbe {
         )
 
         for ((url, body) in attempts) {
-            val json = postRaw(url, body, body.startsWith("{")) ?: continue
+            val json = postRaw(url, body, body.startsWith("{")) ?: getJson(url) ?: continue
             val data = json.optJSONObject("data") ?: json.optJSONObject("result") ?: json
             val array = data.optJSONArray("password") ?: continue
             if (array.length() < 2) continue
@@ -378,7 +449,7 @@ class RouterProbe {
         )
 
         for ((url, body) in attempts) {
-            val json = postRaw(url, body, body.startsWith("{")) ?: continue
+            val json = postRaw(url, body, body.startsWith("{")) ?: getJson(url) ?: continue
             val data = json.optJSONObject("data") ?: json.optJSONObject("result") ?: continue
             val array = data.optJSONArray("key") ?: continue
             val seq = data.optString("seq", "")
@@ -556,6 +627,28 @@ class RouterProbe {
                 .header("Referer", originOf(url) + "/")
                 .header("Content-Type", type)
                 .post(body.toRequestBody(type.toMediaType()))
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val text = response.body?.string() ?: ""
+                try {
+                    JSONObject(text.trim())
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun getJson(url: String): JSONObject? {
+        return try {
+            val request = Request.Builder()
+                .url(url)
+                .header("Referer", originOf(url) + "/")
+                .header("Accept", "application/json")
+                .get()
                 .build()
 
             client.newCall(request).execute().use { response ->
