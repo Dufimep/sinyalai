@@ -83,6 +83,9 @@ Buka dari kartu AI di dashboard atau ikon terminal di halaman Agent.
 | `ai <pertanyaan>` | Tanya asisten lokal |
 | `clear` | Bersihkan layar |
 
+Kalimat biasa juga dikenali untuk channel/DNS, misalnya `ganti channel ke 6`
+atau `dns 1.1.1.1`. Tetap lewat konfirmasi yang sama.
+
 **Alur konfirmasi.** Perintah tulis tidak langsung dijalankan. Terminal
 menampilkan ringkasan, lalu kamu harus mengetik `ya` (atau `UBAH` untuk ganti
 password). Ketik `batal` untuk membatalkan. Channel dan DNS otomatis membuat

@@ -55,6 +55,8 @@ class Prefs(context: Context) {
             .remove("router_brand")
             .remove("router_user")
             .remove("router_pw")
+            .remove("router_backup")
+            .remove("wifi_psk_backup")
             .apply()
     }
 

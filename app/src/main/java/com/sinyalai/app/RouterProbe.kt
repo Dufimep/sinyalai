@@ -509,6 +509,9 @@ class RouterProbe {
                 .build()
             client.newCall(request).execute().use { response ->
                 val text = response.body?.string() ?: ""
+                if (text.isBlank() && response.isSuccessful) {
+                    return@use JSONObject().put("_empty", true)
+                }
                 try {
                     JSONObject(text.trim())
                 } catch (_: Exception) {

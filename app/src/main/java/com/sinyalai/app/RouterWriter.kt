@@ -54,6 +54,8 @@ class RouterWriter(private val prefs: Prefs) {
 
     private fun success(json: JSONObject?): Boolean {
         if (json == null) return false
+        // Beberapa firmware membalas 200 dengan body kosong saat aksi berhasil.
+        if (json.optBoolean("_empty", false)) return true
         if (json.has("success")) return json.optBoolean("success", false)
         if (json.has("error_code")) return json.optInt("error_code", -1) == 0
         return false

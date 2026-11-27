@@ -167,8 +167,47 @@ class TerminalActivity : Activity() {
                 val question = parts.drop(1).joinToString(" ")
                 launchTask { doAsk(question, unknown = false) }
             }
-            else -> launchTask { doAsk(raw, unknown = true) }
+            else -> {
+                val natural = detectNaturalAction(raw)
+                if (natural != null) {
+                    append(("Maksudmu: ${natural.label}" to color(R.color.accent)))
+                    propose(natural)
+                } else {
+                    launchTask { doAsk(raw, unknown = true) }
+                }
+            }
         }
+    }
+
+    /**
+     * Deteksi sederhana untuk kalimat seperti "ganti channel ke 6" atau "dns 1.1.1.1".
+     * Tetap lewat konfirmasi; tidak ada aksi diam-diam.
+     */
+    private fun detectNaturalAction(raw: String): Pending? {
+        val text = raw.lowercase(Locale.ROOT)
+
+        if (text.contains("channel") || text.contains("kanal")) {
+            val channel = Regex("(?:channel|kanal)\\s*(?:ke|jadi|to)?\\s*(\\d{1,3})")
+                .find(text)?.groupValues?.get(1)?.toIntOrNull()
+            if (channel != null) {
+                val band = if (channel >= 36) "5 GHz" else "2.4 GHz"
+                return Pending("Channel $band → $channel", "ya") { writer.setChannel(channel) }
+            }
+        }
+
+        if (text.contains("dns")) {
+            val ips = Regex("(\\d{1,3}(?:\\.\\d{1,3}){3})")
+                .findAll(text)
+                .map { it.value }
+                .toList()
+            if (ips.isNotEmpty()) {
+                val secondary = ips.getOrElse(1) { "" }
+                val label = "DNS → ${ips[0]}" + if (secondary.isNotBlank()) " · $secondary" else ""
+                return Pending(label, "ya") { writer.setDns(ips[0], secondary) }
+            }
+        }
+
+        return null
     }
 
     private fun doSet(parts: List<String>) {
@@ -592,10 +631,12 @@ class TerminalActivity : Activity() {
     }
 
     private fun redact(raw: String): String {
-        val lower = raw.lowercase(Locale.ROOT)
+        val lower = raw.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ").trim()
         return when {
-            lower.startsWith("set password") -> "set password ••••••••"
-            lower.startsWith("login ") -> "login ••••••••"
+            lower.startsWith("set password ") ||
+                lower.startsWith("set wifi ") ||
+                lower.startsWith("set psk ") -> "set password ••••••••"
+            lower.startsWith("login ") || lower.startsWith("masuk ") -> "login ••••••••"
             else -> raw
         }
     }
