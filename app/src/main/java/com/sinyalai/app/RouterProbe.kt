@@ -624,7 +624,7 @@ class RouterProbe {
             }
             val request = Request.Builder()
                 .url(url)
-                .header("Referer", originOf(url) + "/")
+                .header("Referer", originOf(url) + "/webpages/index.html")
                 .header("Content-Type", type)
                 .post(body.toRequestBody(type.toMediaType()))
                 .build()
@@ -646,7 +646,7 @@ class RouterProbe {
         return try {
             val request = Request.Builder()
                 .url(url)
-                .header("Referer", originOf(url) + "/")
+                .header("Referer", originOf(url) + "/webpages/index.html")
                 .header("Accept", "application/json")
                 .get()
                 .build()
@@ -887,7 +887,7 @@ class RouterProbe {
 
                 val request = Request.Builder()
                     .url(url)
-                    .header("Referer", "$origin/")
+                    .header("Referer", "$origin/webpages/index.html")
                     .header("Content-Type", "application/json")
                     .post(payload.toString().toRequestBody(jsonType))
                     .build()
@@ -943,7 +943,7 @@ class RouterProbe {
 
                 val request = Request.Builder()
                     .url(url)
-                    .header("Referer", "$origin/webpages/login.html")
+                    .header("Referer", "$origin/webpages/index.html")
                     .post(body)
                     .build()
 
@@ -985,7 +985,7 @@ class RouterProbe {
 
                 val request = Request.Builder()
                     .url(httpUrl)
-                    .header("Referer", "$origin/webpages/login.html")
+                    .header("Referer", "$origin/webpages/index.html")
                     .post(ByteArray(0).toRequestBody(null))
                     .build()
 
@@ -1038,7 +1038,7 @@ class RouterProbe {
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "application/json")
-                .header("Referer", originOf(url) + "/")
+                .header("Referer", originOf(url) + "/webpages/index.html")
                 .build()
             client.newCall(request).execute().use { response ->
                 val text = response.body?.string() ?: ""
@@ -1058,7 +1058,7 @@ class RouterProbe {
             val request = Request.Builder()
                 .url(url)
                 .header("Content-Type", "application/json")
-                .header("Referer", originOf(url) + "/")
+                .header("Referer", originOf(url) + "/webpages/index.html")
                 .post(payload.toString().toRequestBody(jsonType))
                 .build()
             client.newCall(request).execute().use { response ->
